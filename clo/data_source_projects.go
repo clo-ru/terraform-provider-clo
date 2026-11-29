@@ -25,9 +25,20 @@ func dataSourceProjects() *schema.Resource {
 							Description: "ID of the project",
 							Type:        schema.TypeString, Computed: true},
 						"name": {
-							Description: "Name of the project",
+							Description: "System name of the project, assigned by the API",
 							Type:        schema.TypeString, Computed: true},
-						"status": {Type: schema.TypeString, Computed: true},
+						"display_name": {
+							Description: "Project name shown in the control panel",
+							Type:        schema.TypeString, Computed: true},
+						"description": {
+							Description: "Project description",
+							Type:        schema.TypeString, Computed: true},
+						"status": {
+							Description: "Current lifecycle status of the project. Deleted projects are included, with status `DELETED`",
+							Type:        schema.TypeString, Computed: true},
+						"switch_status": {
+							Description: "Power switch position reported by the API (`ON`/`OFF`)",
+							Type:        schema.TypeString, Computed: true},
 						"created_in": {
 							Description: "Timestamp the project was created",
 							Type:        schema.TypeString, Computed: true},
@@ -63,7 +74,10 @@ func flattenProjectResults(pr []cloapi.Project) []interface{} {
 		res = append(res, map[string]interface{}{
 			"id":              p.ID,
 			"name":            p.Name,
+			"display_name":    p.DisplayName,
+			"description":     p.Description,
 			"status":          p.Status,
+			"switch_status":   p.SwitchStatus,
 			"has_abuse":       p.HasAbuse,
 			"created_in":      p.CreatedIn,
 			"stopping_reason": p.StoppingReason,

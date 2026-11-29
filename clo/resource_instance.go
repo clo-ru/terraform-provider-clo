@@ -3,6 +3,7 @@ package clo
 import (
 	"context"
 	"encoding/base64"
+	"fmt"
 	"strings"
 	"time"
 
@@ -302,6 +303,15 @@ func resourceInstanceDelete(ctx context.Context, d *schema.ResourceData, m inter
 
 	if err := waitInstanceDeleted(ctx, servID, cli, d.Timeout(schema.TimeoutDelete)); err != nil {
 		return diag.FromErr(err)
+	}
+
+	// The API deletes the boot volume after the server: the server returns 404
+	// while its volume is still DELETING. Wait for the volumes too, so that
+	// "destroyed" means gone, e.g. before the project's delete guard runs.
+	for _, volID := range deleteVolumes {
+		if err := waitVolumeDeleted(ctx, volID, cli, d.Timeout(schema.TimeoutDelete)); err != nil {
+			return diag.FromErr(fmt.Errorf("server %s deleted, but waiting for its volume %s to be deleted failed: %w", servID, volID, err))
+		}
 	}
 	return nil
 }

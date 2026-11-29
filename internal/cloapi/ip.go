@@ -15,6 +15,7 @@ type Address struct {
 	Address        string
 	Ptr            string
 	Type           string
+	External       bool // public (true) or internal "gray" (false); Type doesn't tell them apart
 	CreatedIn      string
 	Bandwidth      int
 	IsPrimary      bool
@@ -33,6 +34,7 @@ func addressFromSchema(r *gen.AddressSchema) Address {
 		ID:             r.Id,
 		Status:         r.Status,
 		Type:           r.Type,
+		External:       r.External,
 		CreatedIn:      r.CreatedIn.Format(time.RFC3339),
 		IsPrimary:      r.IsPrimary,
 		DdosProtection: r.DdosProtection,
