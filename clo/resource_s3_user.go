@@ -36,6 +36,7 @@ func resourceS3User() *schema.Resource {
 				Description: "ID of the project where the user should be created",
 				Type:        schema.TypeString,
 				Required:    true,
+				ForceNew:    true,
 			},
 			"canonical_name": {
 				Description: "Canonical name of the user. The storage uses this name. Should be unique in scope of the tenant",

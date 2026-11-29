@@ -43,6 +43,7 @@ func resourceInstance() *schema.Resource {
 				Description: "ID of the project where the instance should be created",
 				Type:        schema.TypeString,
 				Required:    true,
+				ForceNew:    true,
 			},
 			"name": {
 				Description: "Name of the instance. Changing it renames the instance in place.",

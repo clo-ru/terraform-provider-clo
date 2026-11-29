@@ -48,6 +48,7 @@ func resourceVolume() *schema.Resource {
 				Description: "ID of the project where the volume should be created",
 				Type:        schema.TypeString,
 				Required:    true,
+				ForceNew:    true,
 			},
 			"name": {
 				Description: "Human-readable name of the new volume",
