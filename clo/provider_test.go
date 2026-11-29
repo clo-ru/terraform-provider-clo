@@ -51,3 +51,18 @@ func testAccCloPreCheck(t *testing.T) {
 		t.Fatal("CLO_API_AUTH_TOKEN env should be provided")
 	}
 }
+
+// TestProvider_projectIDForceNew guards against a resource silently ignoring a
+// project_id change: the API has no way to move an object between projects, so
+// any resource that takes a configurable project_id must be recreated instead.
+func TestProvider_projectIDForceNew(t *testing.T) {
+	for name, r := range Provider().ResourcesMap {
+		s, ok := r.Schema["project_id"]
+		if !ok || s.Computed && !s.Optional && !s.Required {
+			continue
+		}
+		if !s.ForceNew {
+			t.Errorf("%s: project_id must be ForceNew", name)
+		}
+	}
+}

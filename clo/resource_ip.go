@@ -66,6 +66,7 @@ func resourceIp() *schema.Resource {
 				Description: "ID of the project where the address should be created",
 				Type:        schema.TypeString,
 				Required:    true,
+				ForceNew:    true,
 			},
 			"ddos_protection": {
 				Description: "Should the address be protected from DDoS",
