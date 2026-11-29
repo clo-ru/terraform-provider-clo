@@ -30,10 +30,13 @@ data "clo_projects" "all_projects" {}
 Read-Only:
 
 - `created_in` (String)
+- `description` (String)
+- `display_name` (String)
 - `has_abuse` (Boolean)
 - `id` (String)
 - `name` (String)
 - `status` (String)
 - `stopping_reason` (String)
+- `switch_status` (String)
 
 

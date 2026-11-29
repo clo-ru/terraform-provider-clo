@@ -33,6 +33,7 @@ func Provider() *schema.Provider {
 		},
 		ConfigureContextFunc: configureProvider,
 		ResourcesMap: map[string]*schema.Resource{
+			"clo_project":                   resourceProject(),
 			"clo_compute_instance":          resourceInstance(),
 			"clo_compute_instance_power":    resourceInstancePower(),
 			"clo_compute_snapshot":          resourceSnapshot(),
@@ -53,6 +54,7 @@ func Provider() *schema.Provider {
 		},
 		DataSourcesMap: map[string]*schema.Resource{
 			"clo_projects":                   dataSourceProjects(),
+			"clo_project":                    dataSourceProject(),
 			"clo_project_images":             dataSourceImages(),
 			"clo_project_image":              dataSourceImage(),
 			"clo_project_recipes":            dataSourceRecipes(),
