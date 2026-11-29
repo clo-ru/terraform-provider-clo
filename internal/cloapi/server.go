@@ -99,6 +99,10 @@ type ServerCreateParams struct {
 	Addresses   []ServerAddress
 	Keypairs    []string
 	Licenses    []ServerLicense
+	// UserData is the base64-encoded cloud-init payload. The API forwards it to
+	// Nova verbatim, so it must already be encoded; it replaces the platform's
+	// generated cloud-init and cannot be combined with RecipeID or Keypairs.
+	UserData string
 }
 
 // CreateServer creates an instance and returns its ID. All the awkward inline-struct
@@ -115,6 +119,9 @@ func (c *Client) CreateServer(ctx context.Context, p ServerCreateParams) (string
 	}
 	if len(p.Keypairs) > 0 {
 		body.Keypairs = &p.Keypairs
+	}
+	if p.UserData != "" {
+		body.UserData = &p.UserData
 	}
 
 	if len(p.Storages) > 0 {

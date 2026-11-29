@@ -2,10 +2,12 @@ package clo
 
 import (
 	"context"
+	"encoding/base64"
 	"strings"
 	"time"
 
 	"github.com/clo-ru/terraform-provider-clo/v2/internal/cloapi"
+	"github.com/hashicorp/go-cty/cty"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
@@ -143,6 +145,26 @@ func resourceInstance() *schema.Resource {
 				Type:        schema.TypeString,
 				Optional:    true,
 				ForceNew:    true,
+			},
+			"user_data": {
+				Description: "Cloud-init user data as plain text (e.g. a `#cloud-config` document or a shell script). " +
+					"The provider base64-encodes it before sending. It replaces the platform's generated cloud-init, " +
+					"so it cannot be combined with `keypairs` or `recipe_id` — put SSH keys in the cloud-config instead. " +
+					"The API does not return user data, so changes are not detected outside Terraform; changing it recreates the instance.",
+				Type:             schema.TypeString,
+				Optional:         true,
+				ForceNew:         true,
+				ConflictsWith:    []string{"user_data_base64", "keypairs", "recipe_id"},
+				ValidateDiagFunc: validateUserData,
+			},
+			"user_data_base64": {
+				Description: "Cloud-init user data that is already base64-encoded, e.g. gzip-compressed output of the " +
+					"`cloudinit_config` data source. Sent as-is. Same restrictions as `user_data`.",
+				Type:             schema.TypeString,
+				Optional:         true,
+				ForceNew:         true,
+				ConflictsWith:    []string{"user_data", "keypairs", "recipe_id"},
+				ValidateDiagFunc: validateUserDataBase64,
 			},
 			"licenses": {
 				Description: "The list contains licences that should be ordered with the instance",
@@ -297,7 +319,40 @@ func buildServerCreateParams(d *schema.ResourceData) cloapi.ServerCreateParams {
 		Addresses:   buildInstanceAddresses(d),
 		Licenses:    buildInstanceLicenses(d),
 		Keypairs:    buildInstanceKeypairs(d),
+		UserData:    buildInstanceUserData(d),
 	}
+}
+
+// maxUserDataSize is Nova's limit on the base64-encoded user_data field.
+const maxUserDataSize = 65535
+
+// buildInstanceUserData returns the base64 payload the API expects. The API
+// forwards user_data to Nova untouched, and Nova rejects non-base64 input only
+// after the create call has returned, leaving the server in ERROR, so encoding
+// must happen here.
+func buildInstanceUserData(d *schema.ResourceData) string {
+	if v, ok := d.GetOk("user_data"); ok {
+		return base64.StdEncoding.EncodeToString([]byte(v.(string)))
+	}
+	return optString(d, "user_data_base64")
+}
+
+func validateUserData(v interface{}, p cty.Path) diag.Diagnostics {
+	if n := base64.StdEncoding.EncodedLen(len(v.(string))); n > maxUserDataSize {
+		return diag.Errorf("user_data is %d bytes once base64-encoded; the limit is %d", n, maxUserDataSize)
+	}
+	return nil
+}
+
+func validateUserDataBase64(v interface{}, p cty.Path) diag.Diagnostics {
+	s := v.(string)
+	if _, err := base64.StdEncoding.DecodeString(s); err != nil {
+		return diag.Errorf("user_data_base64 must be valid standard base64: %s", err)
+	}
+	if len(s) > maxUserDataSize {
+		return diag.Errorf("user_data_base64 is %d bytes; the limit is %d", len(s), maxUserDataSize)
+	}
+	return nil
 }
 
 func optString(d *schema.ResourceData, key string) string {
