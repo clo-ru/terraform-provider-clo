@@ -2,7 +2,7 @@
 terraform {
   required_providers {
     clo = {
-      version = "2.9.1"
+      version = "2.10.0"
       source  = "clo-ru/clo"
     }
   }
