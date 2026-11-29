@@ -2,6 +2,7 @@ package clo
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 	"os"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"github.com/clo-ru/terraform-provider-clo/v2/internal/cloapi"
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
 )
 
@@ -290,4 +292,135 @@ func atLeast(def, min int) int {
 		return min
 	}
 	return def
+}
+
+// TestAccCloInstance_userData creates an instance from plain-text cloud-config.
+// Reaching ACTIVE proves the payload was encoded correctly: the API forwards
+// user_data to Nova verbatim, and Nova sends a non-base64 payload to ERROR.
+func TestAccCloInstance_userData(t *testing.T) {
+	skipIfNotAcc(t)
+	cli, err := getTestClient()
+	if err != nil {
+		t.Fatalf("get test client: %v", err)
+	}
+	imageID := getTestImageID(t, cli)
+
+	server := new(cloapi.Server)
+	addr := fmt.Sprintf("clo_compute_instance.%s", serverName)
+	resource.Test(t, resource.TestCase{
+		PreCheck:          func() { testAccCloPreCheck(t) },
+		ProviderFactories: testAccProviders,
+		CheckDestroy:      testAccCheckInstanceDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config: testAccCloInstanceUserDataConf(imageID),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheckInstanceExists(addr, server),
+					resource.TestCheckResourceAttr(addr, "status", activeInstance),
+					resource.TestCheckResourceAttr(addr, "user_data", testUserData),
+				),
+			},
+		},
+	})
+}
+
+const testUserData = "#cloud-config\nwrite_files:\n  - path: /etc/clo-tf-acc\n    content: ok\n"
+
+func testAccCloInstanceUserDataConf(imageID string) string {
+	return fmt.Sprintf(`
+resource "clo_compute_instance" "%s" {
+  project_id   = "%s"
+  name         = "%s"
+  image_id     = "%s"
+  flavor_ram   = 4
+  flavor_vcpus = 2
+  user_data    = %q
+  block_device {
+    size         = 10
+    bootable     = true
+    storage_type = "volume"
+  }
+  addresses {
+    version         = 4
+    external        = true
+    ddos_protection = false
+  }
+}`, serverName, os.Getenv("CLO_API_PROJECT_ID"), serverName, imageID, testUserData)
+}
+
+// instanceRawConfig is the minimal valid clo_compute_instance config, merged
+// with extra attributes, for plan-time validation tests.
+func instanceRawConfig(extra map[string]interface{}) map[string]interface{} {
+	cfg := map[string]interface{}{
+		"project_id":   "p",
+		"name":         "n",
+		"image_id":     "i",
+		"flavor_ram":   4,
+		"flavor_vcpus": 2,
+		"block_device": []interface{}{map[string]interface{}{"bootable": true, "storage_type": "volume", "size": 10}},
+	}
+	for k, v := range extra {
+		cfg[k] = v
+	}
+	return cfg
+}
+
+func TestInstanceUserData_validation(t *testing.T) {
+	encoded := base64.StdEncoding.EncodeToString([]byte(testUserData))
+	cases := []struct {
+		name    string
+		extra   map[string]interface{}
+		wantErr string
+	}{
+		{"plain", map[string]interface{}{"user_data": testUserData}, ""},
+		{"base64", map[string]interface{}{"user_data_base64": encoded}, ""},
+		{"both forms", map[string]interface{}{"user_data": testUserData, "user_data_base64": encoded}, "conflicts with"},
+		{"with keypairs", map[string]interface{}{"user_data": testUserData, "keypairs": []interface{}{"k"}}, "conflicts with"},
+		{"with recipe", map[string]interface{}{"user_data_base64": encoded, "recipe_id": "r"}, "conflicts with"},
+		{"invalid base64", map[string]interface{}{"user_data_base64": "#cloud-config"}, "valid standard base64"},
+		{"plain too large", map[string]interface{}{"user_data": strings.Repeat("a", 49152+1)}, "the limit is 65535"},
+		{"base64 too large", map[string]interface{}{"user_data_base64": strings.Repeat("A", 65536)}, "the limit is 65535"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := resourceInstance().Validate(terraform.NewResourceConfigRaw(instanceRawConfig(tc.extra)))
+			if tc.wantErr == "" {
+				if diags.HasError() {
+					t.Fatalf("unexpected error: %v", diags)
+				}
+				return
+			}
+			if !diags.HasError() {
+				t.Fatalf("expected error containing %q, got none", tc.wantErr)
+			}
+			var msgs []string
+			for _, d := range diags {
+				msgs = append(msgs, d.Summary+" "+d.Detail)
+			}
+			if all := strings.Join(msgs, "; "); !strings.Contains(all, tc.wantErr) {
+				t.Fatalf("expected error containing %q, got %q", tc.wantErr, all)
+			}
+		})
+	}
+}
+
+func TestInstanceUserData_createParams(t *testing.T) {
+	encoded := base64.StdEncoding.EncodeToString([]byte(testUserData))
+	cases := []struct {
+		name  string
+		extra map[string]interface{}
+		want  string
+	}{
+		{"plain is encoded", map[string]interface{}{"user_data": testUserData}, encoded},
+		{"base64 passes through", map[string]interface{}{"user_data_base64": encoded}, encoded},
+		{"unset", nil, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			d := schema.TestResourceDataRaw(t, resourceInstance().Schema, instanceRawConfig(tc.extra))
+			if got := buildServerCreateParams(d).UserData; got != tc.want {
+				t.Fatalf("UserData = %q, want %q", got, tc.want)
+			}
+		})
+	}
 }
