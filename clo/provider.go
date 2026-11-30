@@ -55,6 +55,7 @@ func Provider() *schema.Provider {
 		DataSourcesMap: map[string]*schema.Resource{
 			"clo_projects":                   dataSourceProjects(),
 			"clo_project":                    dataSourceProject(),
+			"clo_project_networks":           dataSourceProjectNetworks(),
 			"clo_project_images":             dataSourceImages(),
 			"clo_project_image":              dataSourceImage(),
 			"clo_project_recipes":            dataSourceRecipes(),
