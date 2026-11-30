@@ -17,7 +17,7 @@ description: |-
 terraform {
   required_providers {
     clo = {
-      version = "2.10.0"
+      version = "2.11.0"
       source  = "clo-ru/clo"
     }
   }
